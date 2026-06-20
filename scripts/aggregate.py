@@ -47,6 +47,7 @@ CITY_COLS = {
         "distance_unit": "m",
         "gender": "성별",
         "birth":  "생년",
+        "user_type": "이용자종류",
     },
     "changwon": {
         "bike_id": "자전거번호",
@@ -60,9 +61,10 @@ CITY_COLS = {
         "bike_id": "자전거고유번호",
         "start_station": "시작 대여소",
         "end_station":   "반납 대여소",
-        "duration_min":  "주행시간",     # 단위가 분인지 확인 필요!
+        "duration_min":  "주행시간",     # 분 단위 확정
         "distance":      "주행거리",
-        "distance_unit": "?",            # 확인 필요
+        "distance_unit": "?",            # km/m 확인 필요
+        "transfer":      "환승 유무",
     },
 }
 
@@ -92,6 +94,8 @@ def aggregate_city(city_name, file_path):
     group_counts = {}         # 대전 구별 카운트
     gender_counts = {}        # 서울 성별
     birth_sum, birth_n = 0, 0 # 서울 평균 출생년도
+    usertype_counts = {}      # 서울 이용자종류
+    transfer_counts = {}      # 세종 환승 유무
 
     reader = try_read_csv(file_path, CHUNK)
     for i, chunk in enumerate(reader):
@@ -137,6 +141,14 @@ def aggregate_city(city_name, file_path):
             b = pd.to_numeric(chunk[cols["birth"]], errors="coerce").dropna()
             birth_sum += b.sum()
             birth_n += len(b)
+        if cols.get("user_type") and cols["user_type"] in chunk.columns:
+            for k, v in chunk[cols["user_type"]].dropna().value_counts().items():
+                usertype_counts[k] = usertype_counts.get(k, 0) + int(v)
+
+        # 세종: 환승 유무
+        if cols.get("transfer") and cols["transfer"] in chunk.columns:
+            for k, v in chunk[cols["transfer"]].dropna().value_counts().items():
+                transfer_counts[k] = transfer_counts.get(k, 0) + int(v)
 
         print(f"  청크 {i+1} 처리: 누적 {total_rows:,}행")
 
@@ -183,6 +195,22 @@ def aggregate_city(city_name, file_path):
         pd.DataFrame(sorted(gender_counts.items(), key=lambda x: -x[1]),
                      columns=["성별", "이용건수"]).to_csv(
             OUT_DIR / f"{city_name}_by_gender.csv",
+            index=False, encoding="utf-8-sig"
+        )
+
+    # 서울 이용자종류
+    if usertype_counts:
+        pd.DataFrame(sorted(usertype_counts.items(), key=lambda x: -x[1]),
+                     columns=["이용자종류", "이용건수"]).to_csv(
+            OUT_DIR / f"{city_name}_by_usertype.csv",
+            index=False, encoding="utf-8-sig"
+        )
+
+    # 세종 환승
+    if transfer_counts:
+        pd.DataFrame(sorted(transfer_counts.items(), key=lambda x: -x[1]),
+                     columns=["환승여부", "이용건수"]).to_csv(
+            OUT_DIR / f"{city_name}_by_transfer.csv",
             index=False, encoding="utf-8-sig"
         )
 
